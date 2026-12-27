@@ -1,0 +1,73 @@
+name: Build Arif Launcher
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Apply Arif design
+        run: |
+          python3 - <<'PY'
+          import re
+          def edit(path, old, new):
+              s = open(path, encoding='utf-8').read()
+              assert old in s, f'not found in {path}: {old}'
+              open(path, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+          p = 'ZalithLauncher/gradle.properties'
+          s = open(p, encoding='utf-8').read()
+          for k, v in [('launcher_name','ArifLauncher'),('launcher_app_name','Arif Launcher'),('launcher_short_name','Arif')]:
+              s = re.sub(rf'(?m)^{k}=.*$', f'{k}={v}', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          edit('ZalithLauncher/build.gradle.kts', 'applicationIdSuffix = ".v2"', 'applicationIdSuffix = ".arif"')
+          base = 'ZalithLauncher/src/main/java/com/movtery/zalithlauncher/'
+          edit(base + 'setting/LauncherSettings.kt', '"launcherActionMenuSide", ActionMenuSide.END', '"launcherActionMenuSide", ActionMenuSide.START')
+          f = base + 'ui/screens/content/LauncherScreen.kt'
+          edit(f, '''        HomeGrid(
+                      state = gridState,''', '''        Column(modifier = modifier.fillMaxSize()) {
+                  Box(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .padding(12.dp)
+                          .background(
+                              androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                  listOf(androidx.compose.ui.graphics.Color(0xFF0F766E), androidx.compose.ui.graphics.Color(0xFF4F46E5))
+                              ),
+                              androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                          )
+                          .padding(16.dp)
+                  ) {
+                      Column {
+                          Text("Arif Launcher", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White)
+                          Text("Unofficial modified version of Zalith Launcher 2", style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color.White)
+                      }
+                  }
+              HomeGrid(
+                      state = gridState,''')
+          edit(f, '''            modifier = modifier
+                          .fillMaxSize()
+                          .animated(ctx)
+                  )''', '''            modifier = Modifier
+                          .weight(1f)
+                          .fillMaxWidth()
+                          .animated(ctx)
+                  )
+                  }''')
+          s = open(f, encoding='utf-8').read()
+          if 'import androidx.compose.foundation.background\n' not in s:
+              edit(f, 'import androidx.compose.foundation.layout.Arrangement', 'import androidx.compose.foundation.background\nimport androidx.compose.foundation.layout.Arrangement')
+          PY
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleDebug -Darch=arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ArifLauncher-arm64
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
